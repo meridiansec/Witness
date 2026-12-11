@@ -1,0 +1,295 @@
+/* Guided tour. Colours come from the app's theme tokens (declared in +page.svelte). */
+
+.driver-overlay {
+  transition: opacity 0.18s ease;
+}
+
+.driver-overlay.witness-tour-stage-hidden {
+  opacity: 0 !important;
+}
+
+.driver-overlay path {
+  fill: var(--tour-overlay) !important;
+}
+
+.driver-popover.witness-tour {
+  box-sizing: border-box;
+  width: 400px;
+  max-width: min(400px, calc(100vw - 64px));
+  padding: 16px 18px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-family: Inter, "SF Pro Text", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  transition: opacity 0.18s ease;
+}
+
+.driver-popover.witness-tour.witness-tour-stage-hidden {
+  opacity: 0;
+}
+
+.witness-tour .witness-tour-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 24px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.witness-tour .witness-tour-chapter {
+  color: var(--art);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.witness-tour .witness-tour-progress {
+  height: 2px;
+  margin: 8px 0 12px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+
+.witness-tour .witness-tour-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--art);
+  transition: width 0.2s ease;
+}
+
+.witness-tour .driver-popover-title {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.2;
+  font-family: inherit;
+}
+
+.witness-tour .driver-popover-title .witness-tour-title-text {
+  line-height: 1.2;
+}
+
+.witness-tour .driver-popover-title .witness-tour-feature {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  flex: none;
+  margin: 0;
+  padding: 1px 5px;
+  border: 1px solid var(--art);
+  border-radius: 3px;
+  color: var(--art);
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.driver-popover.witness-tour.witness-tour-repositioned .driver-popover-arrow {
+  display: none;
+}
+
+.witness-tour .driver-popover-description {
+  /* Keeps a long card inside the window; the header and buttons stay put. */
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  margin-top: 8px;
+  color: var(--muted);
+  font: 13px/1.55 inherit;
+  font-family: inherit;
+}
+
+.witness-tour .driver-popover-description p {
+  margin: 0 0 8px;
+}
+
+.witness-tour .driver-popover-description p:last-child,
+.witness-tour .driver-popover-description ul:last-child,
+.witness-tour .driver-popover-description ol:last-child {
+  margin-bottom: 0;
+}
+
+.witness-tour .driver-popover-description ul,
+.witness-tour .driver-popover-description ol {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.witness-tour .driver-popover-description li {
+  margin: 3px 0;
+}
+
+.witness-tour .driver-popover-description b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.witness-tour .driver-popover-description i {
+  color: var(--text);
+}
+
+.witness-tour .driver-popover-description code,
+.witness-tour .driver-popover-description kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  background: var(--surface-3);
+  font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: nowrap;
+}
+
+.witness-tour .driver-popover-description kbd {
+  box-shadow: var(--keycap-shadow);
+}
+
+.witness-tour .driver-popover-description .witness-tour-donate {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.witness-tour .driver-popover-footer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.witness-tour .driver-popover-navigation-btns {
+  display: flex;
+  flex: 1;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.witness-tour .driver-popover-footer button,
+.witness-tour-exit button {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface-2);
+  font: 600 12px/1 inherit;
+  font-family: inherit;
+  text-shadow: none;
+  cursor: pointer;
+}
+
+.witness-tour .driver-popover-footer button:hover,
+.witness-tour-exit button:hover {
+  border-color: color-mix(in srgb, var(--text) 40%, var(--border-strong));
+  background: var(--surface-3);
+}
+
+.witness-tour .driver-popover-footer button:focus-visible,
+.witness-tour-exit button:focus-visible {
+  outline: 2px solid var(--art);
+  outline-offset: 2px;
+}
+
+.witness-tour .driver-popover-footer .driver-popover-next-btn,
+.witness-tour-exit .witness-tour-primary {
+  border-color: #f4f4f5;
+  color: #12141a;
+  background: #f4f4f5;
+}
+
+.witness-tour .driver-popover-footer .driver-popover-next-btn:hover,
+.witness-tour-exit .witness-tour-primary:hover {
+  border-color: #ffffff;
+  color: #12141a;
+  background: #ffffff;
+}
+
+.witness-tour .driver-popover-close-btn {
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 18px;
+  box-shadow: none;
+}
+
+.witness-tour .driver-popover-close-btn:focus,
+.witness-tour .driver-popover-close-btn:focus-visible {
+  outline: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.witness-tour .driver-popover-close-btn:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
+.driver-popover.witness-tour .driver-popover-arrow-side-left.driver-popover-arrow { border-left-color: var(--surface); }
+.driver-popover.witness-tour .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: var(--surface); }
+.driver-popover.witness-tour .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: var(--surface); }
+.driver-popover.witness-tour .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--surface); }
+
+.driver-active .witness-tour-exit,
+.driver-active .witness-tour-exit *,
+.driver-no-interaction .witness-tour-exit,
+.driver-no-interaction .witness-tour-exit * {
+  pointer-events: auto !important;
+}
+
+.witness-tour-exit {
+  position: fixed;
+  inset: 0;
+  z-index: 1000000002;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--backdrop);
+  font-family: Inter, "SF Pro Text", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.witness-tour-exit-card {
+  width: min(380px, 100%);
+  padding: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.witness-tour-exit-card h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.witness-tour-exit-card p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.witness-tour-exit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}

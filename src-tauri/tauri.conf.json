@@ -1,0 +1,61 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Witness",
+  "version": "1.0.0",
+  "identifier": "com.meridiansec.witness",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Witness — Web Security Testing",
+        "width": 720,
+        "height": 560,
+        "minWidth": 620,
+        "minHeight": 480,
+        "backgroundColor": "#232323",
+        "visible": false,
+        "resizable": false,
+        "center": true,
+        "devtools": false,
+        "zoomHotkeysEnabled": false,
+        "browserExtensionsEnabled": false,
+        "generalAutofillEnabled": false
+      }
+    ],
+    "security": {
+      "dangerousDisableAssetCspModification": ["style-src"],
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost data:",
+      "devCsp": "default-src 'self'; connect-src ipc: http://ipc.localhost http://localhost:1420 ws://localhost:1421; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost data:"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "active": true,
+      "endpoints": [
+        "https://meridiansecuritylabs.com/witness/latest.json"
+      ],
+      "dialog": false,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU4RDIyRkM0NEUzREIwClJXU3dQVTdFTDlMb0FNMnFLZXV3VjJHWTFuRU1QMVVLU2lsQ2lWSjVEcU9UWnMrK3I5VGxQUnlMCg=="
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "nsis", "appimage"],
+    "createUpdaterArtifacts": true,
+    "macOS": {
+      "signingIdentity": "-"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}
