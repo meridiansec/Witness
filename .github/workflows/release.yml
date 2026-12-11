@@ -1,0 +1,199 @@
+name: Release
+
+# Pushing a version tag (made by `npm run release -- <version>`) builds every platform with the
+# official Tauri action, signs the updater artifacts and attaches them, with latest.json, to a
+# DRAFT GitHub release. Nothing reaches users until a maintainer publishes the draft.
+# See .github/RELEASING.md.
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  prepare:
+    name: Check version and create draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tag matches the version in every file
+        run: node scripts/release/check-version.mjs "$TAG"
+      - name: Updater signing key is configured
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::The TAURI_SIGNING_PRIVATE_KEY repository secret is missing. See .github/RELEASING.md."
+            exit 1
+          fi
+      # Created once here, so the parallel builds below all upload to the same draft.
+      # The id comes straight from the create call: a just-created draft can take a moment to
+      # appear in the release list, and without an id tauri-action silently skips uploading.
+      - name: Create draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"")
+          while read -r old_id old_draft; do
+            [ -n "$old_id" ] || continue
+            if [ "$old_draft" != "true" ]; then
+              echo "::error::Release $TAG is already published. Release a new version instead of rebuilding a published one."
+              exit 1
+            fi
+            echo "Deleting the earlier draft $old_id for $TAG."
+            gh api -X DELETE "repos/$GH_REPO/releases/$old_id"
+          done <<< "$existing"
+
+          id=$(gh api "repos/$GH_REPO/releases" -f tag_name="$TAG" -f name="Witness ${TAG#v}" \
+            -F draft=true -F generate_release_notes=true --jq .id)
+          if [ -z "$id" ]; then
+            echo "::error::Creating the draft release did not return an id."
+            exit 1
+          fi
+          echo "Created draft release $id for $TAG."
+          echo "release_id=$id" >> "$GITHUB_OUTPUT"
+
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: [prepare, ci]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS Apple Silicon
+            os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+          - name: macOS Intel
+            os: macos-latest
+            target: x86_64-apple-darwin
+            bundles: app,dmg
+          - name: Windows x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+          - name: Linux x64
+            # The oldest supported Ubuntu, so the AppImage links against an older glibc
+            # and runs on more distributions.
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: appimage
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Tauri system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev patchelf
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.target }}
+      - name: Build, sign and upload
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+
+  # Checks the draft exactly as an installed copy will see it: latest.json lists every platform,
+  # and every file it points to matches its signature under the public key built into the app.
+  # A signing secret that does not match plugins.updater.pubkey fails here, before anyone publishes.
+  verify:
+    name: Verify update manifest and signatures
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    # Drafts are only visible to a token with write access.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify
+        run: |
+          mkdir -p release
+          gh api "repos/$GH_REPO/releases/$RELEASE_ID" --jq '.assets[] | "\(.id) \(.name)"' > release/assets.txt
+          echo "Files on the draft:"; cut -d' ' -f2- release/assets.txt
+
+          # Downloads one file from the draft by name.
+          fetch() {
+            asset_id=$(awk -v name="$1" '$2 == name { print $1 }' release/assets.txt)
+            if [ -z "$asset_id" ]; then
+              echo "::error::$1 is not attached to the draft release."
+              exit 1
+            fi
+            gh api -H "Accept: application/octet-stream" "repos/$GH_REPO/releases/assets/$asset_id" > "release/$1"
+          }
+
+          fetch latest.json
+          for platform in darwin-aarch64 darwin-x86_64 windows-x86_64 linux-x86_64; do
+            if ! jq -e --arg p "$platform" '.platforms[$p]' release/latest.json > /dev/null; then
+              echo "::error::latest.json has no entry for $platform."
+              exit 1
+            fi
+          done
+
+          jq -r '.platforms | to_entries[] | "\(.key) \(.value.url)"' release/latest.json |
+            while read -r platform url; do
+              file="${url##*/}"
+              echo "$platform -> $file"
+              fetch "$file"
+              jq -r --arg p "$platform" '.platforms[$p].signature' release/latest.json > "release/$platform.sig"
+              node scripts/release/verify-updater-signature.mjs "release/$file" "release/$platform.sig"
+            done
+      - name: Summary
+        run: |
+          url=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID" --jq .html_url)
+          {
+            echo "## Witness ${TAG#v} is ready as a draft"
+            echo
+            echo "Every platform built, and every update file matches the key built into the app."
+            echo
+            echo "1. Open the draft: $url"
+            echo "2. Install it on each platform you can, and check that an older version updates to it."
+            echo "3. Click **Publish release**. Installed copies pick it up on their next update check."
+          } >> "$GITHUB_STEP_SUMMARY"

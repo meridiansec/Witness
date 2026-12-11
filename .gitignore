@@ -1,0 +1,47 @@
+# Operating system files
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# Node, SvelteKit and Vite
+node_modules/
+/build/
+/.svelte-kit/
+/package/
+/coverage/
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+npm-debug.log*
+
+# Rust and Tauri (src-tauri/.gitignore covers the same paths for Cargo)
+/src-tauri/target/
+/src-tauri/gen/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Editors, IDEs and coding agents
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json
+*.swp
+*.swo
+*~
+
+# Local Witness data that must never be committed
+*.wns
+*.pem
+*.hold
+stronghold.salt
+*.log
+
+# Backups and scratch files
+*.bak
+*.orig
+*.tmp
+temp/

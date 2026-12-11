@@ -1,0 +1,278 @@
+{
+  "description": "Environment substitution cases shared by applyReplayEnvironment (src/lib/replay-environments.ts) and environment::apply_to_raw (src-tauri/src/environment/mod.rs). Both implementations must produce the same result for every case. A case has either an expected request or \"error\": true. Variables without \"enabled\" are enabled.",
+  "cases": [
+    {
+      "name": "placeholder replaces every occurrence in the request line, headers and body",
+      "input": "POST /tenants/{{tenantId}}/orders HTTP/1.1\r\nHost: api.example.com\r\nX-Tenant: {{tenantId}}\r\n\r\n{\"tenant\":\"{{tenantId}}\"}",
+      "variables": [{ "id": "tenant", "kind": "placeholder", "key": "tenantId", "value": "a3f1c9e2" }],
+      "expected": "POST /tenants/a3f1c9e2/orders HTTP/1.1\r\nHost: api.example.com\r\nX-Tenant: a3f1c9e2\r\n\r\n{\"tenant\":\"a3f1c9e2\"}"
+    },
+    {
+      "name": "placeholder allows whitespace between the braces and the name",
+      "input": "GET /account HTTP/1.1\r\nHost: api.example.com\r\nAuthorization: Bearer {{ accessToken }}\r\n\r\n",
+      "variables": [{ "id": "token", "kind": "placeholder", "key": "accessToken", "value": "f81d4fae7dec11d0a76500a0c91e6bf6" }],
+      "expected": "GET /account HTTP/1.1\r\nHost: api.example.com\r\nAuthorization: Bearer f81d4fae7dec11d0a76500a0c91e6bf6\r\n\r\n"
+    },
+    {
+      "name": "placeholder names match regardless of case",
+      "input": "GET /status HTTP/1.1\r\nHost: {{API_HOST}}\r\n\r\n",
+      "variables": [{ "id": "host", "kind": "placeholder", "key": "api_host", "value": "api.example.com" }],
+      "expected": "GET /status HTTP/1.1\r\nHost: api.example.com\r\n\r\n"
+    },
+    {
+      "name": "placeholder value can reference another placeholder",
+      "input": "GET {{baseUrl}}/orders HTTP/1.1\r\nHost: {{apiHost}}\r\n\r\n",
+      "variables": [
+        { "id": "base-url", "kind": "placeholder", "key": "baseUrl", "value": "https://{{apiHost}}/v2" },
+        { "id": "api-host", "kind": "placeholder", "key": "apiHost", "value": "api.example.com" }
+      ],
+      "expected": "GET https://api.example.com/v2/orders HTTP/1.1\r\nHost: api.example.com\r\n\r\n"
+    },
+    {
+      "name": "placeholder that references itself stops expanding after five passes",
+      "input": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\nX-Request-Id: {{requestId}}\r\n\r\n",
+      "variables": [{ "id": "request-id", "kind": "placeholder", "key": "requestId", "value": "{{requestId}}-retry" }],
+      "expected": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\nX-Request-Id: {{requestId}}-retry-retry-retry-retry-retry\r\n\r\n"
+    },
+    {
+      "name": "placeholder without a matching variable is left unchanged",
+      "input": "POST /transfer HTTP/1.1\r\nHost: {{apiHost}}\r\nX-CSRF-Token: {{csrfToken}}\r\n\r\n",
+      "variables": [{ "id": "api-host", "kind": "placeholder", "key": "apiHost", "value": "api.example.com" }],
+      "expected": "POST /transfer HTTP/1.1\r\nHost: api.example.com\r\nX-CSRF-Token: {{csrfToken}}\r\n\r\n"
+    },
+    {
+      "name": "placeholder name must start with a letter or underscore",
+      "input": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [{ "id": "token", "kind": "placeholder", "key": "1stToken", "value": "f81d4fae" }],
+      "error": true
+    },
+    {
+      "name": "disabled variables are not applied",
+      "input": "GET /orders HTTP/1.1\r\nHost: {{apiHost}}\r\n\r\n",
+      "variables": [
+        { "id": "api-host", "kind": "placeholder", "key": "apiHost", "value": "api.example.com", "enabled": false },
+        { "id": "api-key", "kind": "header", "key": "X-Api-Key", "value": "k-2b7e1516", "enabled": false }
+      ],
+      "expected": "GET /orders HTTP/1.1\r\nHost: {{apiHost}}\r\n\r\n"
+    },
+    {
+      "name": "disabled variable with an invalid key does not block the enabled ones",
+      "input": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [
+        { "id": "draft", "kind": "header", "key": "X Api Key", "value": "k-2b7e1516", "enabled": false },
+        { "id": "api-key", "kind": "header", "key": "X-Api-Key", "value": "k-2b7e1516" }
+      ],
+      "expected": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\nX-Api-Key: k-2b7e1516\r\n\r\n"
+    },
+    {
+      "name": "variable without an id is rejected",
+      "input": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [{ "id": "", "kind": "header", "key": "X-Api-Key", "value": "k-2b7e1516" }],
+      "error": true
+    },
+    {
+      "name": "header replaces the existing value and keeps the original name casing",
+      "input": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\nx-api-key: k-expired\r\n\r\n",
+      "variables": [{ "id": "api-key", "kind": "header", "key": "X-Api-Key", "value": "k-2b7e1516" }],
+      "expected": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\nx-api-key: k-2b7e1516\r\n\r\n"
+    },
+    {
+      "name": "header is appended when the request does not have it",
+      "input": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [{ "id": "api-key", "kind": "header", "key": "X-Api-Key", "value": "k-2b7e1516" }],
+      "expected": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\nX-Api-Key: k-2b7e1516\r\n\r\n"
+    },
+    {
+      "name": "header collapses repeated occurrences into one",
+      "input": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\nAccept: text/html\r\naccept: application/xml\r\n\r\n",
+      "variables": [{ "id": "accept", "kind": "header", "key": "Accept", "value": "application/json" }],
+      "expected": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\nAccept: application/json\r\n\r\n"
+    },
+    {
+      "name": "header name that is not a token is rejected",
+      "input": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [{ "id": "api-key", "kind": "header", "key": "X Api Key", "value": "k-2b7e1516" }],
+      "error": true
+    },
+    {
+      "name": "header value containing a line break is rejected",
+      "input": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [{ "id": "language", "kind": "header", "key": "Accept-Language", "value": "en\r\nX-Forwarded-For: 192.0.2.1" }],
+      "error": true
+    },
+    {
+      "name": "header targeting the same name with different values conflicts",
+      "input": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [
+        { "id": "staging-key", "kind": "header", "key": "X-Api-Key", "value": "k-staging" },
+        { "id": "production-key", "kind": "header", "key": "x-api-key", "value": "k-production" }
+      ],
+      "error": true
+    },
+    {
+      "name": "header targeting the same name with the same value does not conflict",
+      "input": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [
+        { "id": "shared-key", "kind": "header", "key": "X-Api-Key", "value": "k-2b7e1516" },
+        { "id": "set-key", "kind": "header", "key": "X-Api-Key", "value": "k-2b7e1516" }
+      ],
+      "expected": "GET /orders HTTP/1.1\r\nHost: api.example.com\r\nX-Api-Key: k-2b7e1516\r\n\r\n"
+    },
+    {
+      "name": "host replaces the Host header and the authority of an absolute-form target",
+      "input": "GET http://staging.example.com/orders?page=2 HTTP/1.1\r\nHost: staging.example.com\r\n\r\n",
+      "variables": [{ "id": "host", "kind": "host", "key": "Host", "value": "api.example.com" }],
+      "expected": "GET http://api.example.com/orders?page=2 HTTP/1.1\r\nHost: api.example.com\r\n\r\n"
+    },
+    {
+      "name": "host value containing a path is rejected",
+      "input": "GET /orders HTTP/1.1\r\nHost: staging.example.com\r\n\r\n",
+      "variables": [{ "id": "host", "kind": "host", "key": "Host", "value": "api.example.com/admin" }],
+      "error": true
+    },
+    {
+      "name": "cookie replaces its pair in the existing Cookie header",
+      "input": "GET /account HTTP/1.1\r\nHost: api.example.com\r\nCookie: theme=dark; session=expired; lang=en\r\n\r\n",
+      "variables": [{ "id": "session", "kind": "cookie", "key": "session", "value": "9b1deb4d3b7d" }],
+      "expected": "GET /account HTTP/1.1\r\nHost: api.example.com\r\nCookie: theme=dark; lang=en; session=9b1deb4d3b7d\r\n\r\n"
+    },
+    {
+      "name": "cookie adds a Cookie header when the request has none",
+      "input": "GET /account HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [{ "id": "session", "kind": "cookie", "key": "session", "value": "9b1deb4d3b7d" }],
+      "expected": "GET /account HTTP/1.1\r\nHost: api.example.com\r\nCookie: session=9b1deb4d3b7d\r\n\r\n"
+    },
+    {
+      "name": "cookie merges several Cookie headers into the first one",
+      "input": "GET /account HTTP/1.1\r\nHost: api.example.com\r\nCookie: theme=dark\r\nAccept: text/html\r\nCookie: lang=en\r\n\r\n",
+      "variables": [{ "id": "session", "kind": "cookie", "key": "session", "value": "9b1deb4d3b7d" }],
+      "expected": "GET /account HTTP/1.1\r\nHost: api.example.com\r\nCookie: theme=dark; lang=en; session=9b1deb4d3b7d\r\nAccept: text/html\r\n\r\n"
+    },
+    {
+      "name": "cookie value containing a semicolon is rejected",
+      "input": "GET /account HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [{ "id": "session", "kind": "cookie", "key": "session", "value": "9b1deb4d3b7d; role=admin" }],
+      "error": true
+    },
+    {
+      "name": "cookie variable conflicts with a Cookie header variable",
+      "input": "GET /account HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [
+        { "id": "session", "kind": "cookie", "key": "session", "value": "9b1deb4d3b7d" },
+        { "id": "cookie-header", "kind": "header", "key": "Cookie", "value": "theme=dark" }
+      ],
+      "error": true
+    },
+    {
+      "name": "query parameter replaces an existing value",
+      "input": "GET /search?q=boots&page=1 HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [{ "id": "page", "kind": "queryParam", "key": "page", "value": "2" }],
+      "expected": "GET /search?q=boots&page=2 HTTP/1.1\r\nHost: api.example.com\r\n\r\n"
+    },
+    {
+      "name": "query parameter is appended with its value percent-encoded",
+      "input": "GET /login HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [{ "id": "next", "kind": "queryParam", "key": "next", "value": "https://other.example.com/account" }],
+      "expected": "GET /login?next=https%3A%2F%2Fother.example.com%2Faccount HTTP/1.1\r\nHost: api.example.com\r\n\r\n"
+    },
+    {
+      "name": "query parameter name containing an ampersand is rejected",
+      "input": "GET /search?q=boots HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [{ "id": "page", "kind": "queryParam", "key": "page&debug", "value": "1" }],
+      "error": true
+    },
+    {
+      "name": "form field replaces a field in a urlencoded body",
+      "input": "POST /login HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\nusername=alice&password=expired",
+      "variables": [{ "id": "password", "kind": "formField", "key": "password", "value": "correct horse" }],
+      "expected": "POST /login HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\nusername=alice&password=correct%20horse"
+    },
+    {
+      "name": "form field adds a body separator to a request that has none",
+      "input": "POST /login HTTP/1.1\r\nHost: api.example.com",
+      "variables": [{ "id": "username", "kind": "formField", "key": "username", "value": "alice" }],
+      "expected": "POST /login HTTP/1.1\r\nHost: api.example.com\r\n\r\nusername=alice"
+    },
+    {
+      "name": "form field is rejected for a JSON body",
+      "input": "POST /login HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\n\r\n{\"username\":\"alice\"}",
+      "variables": [{ "id": "username", "kind": "formField", "key": "username", "value": "bob" }],
+      "error": true
+    },
+    {
+      "name": "form field is rejected for a chunked body",
+      "input": "POST /login HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/x-www-form-urlencoded\r\nTransfer-Encoding: chunked\r\n\r\ne\r\nusername=alice\r\n0\r\n\r\n",
+      "variables": [{ "id": "username", "kind": "formField", "key": "username", "value": "bob" }],
+      "error": true
+    },
+    {
+      "name": "form field and JSON field variables cannot be applied together",
+      "input": "POST /login HTTP/1.1\r\nHost: api.example.com\r\n\r\nusername=alice",
+      "variables": [
+        { "id": "username", "kind": "formField", "key": "username", "value": "bob" },
+        { "id": "role", "kind": "jsonField", "key": "role", "value": "admin" }
+      ],
+      "error": true
+    },
+    {
+      "name": "JSON field sets a dotted path and keeps the order of existing keys",
+      "input": "PATCH /users/7 HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\n\r\n{\"user\":{\"name\":\"alice\",\"role\":\"viewer\"},\"active\":true}",
+      "variables": [{ "id": "role", "kind": "jsonField", "key": "user.role", "value": "admin" }],
+      "expected": "PATCH /users/7 HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\n\r\n{\"user\":{\"name\":\"alice\",\"role\":\"admin\"},\"active\":true}"
+    },
+    {
+      "name": "JSON Pointer creates missing parent objects",
+      "input": "PATCH /users/7 HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\n\r\n{\"name\":\"alice\"}",
+      "variables": [{ "id": "locale", "kind": "jsonField", "key": "/preferences/locale", "value": "en-GB" }],
+      "expected": "PATCH /users/7 HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\n\r\n{\"name\":\"alice\",\"preferences\":{\"locale\":\"en-GB\"}}"
+    },
+    {
+      "name": "JSON field values are inserted as JSON when they parse and as strings otherwise",
+      "input": "PATCH /users/7 HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\n\r\n{\"name\":\"alice\"}",
+      "variables": [
+        { "id": "admin-flag", "kind": "jsonField", "key": "isAdmin", "value": "true" },
+        { "id": "role", "kind": "jsonField", "key": "role", "value": "admin" }
+      ],
+      "expected": "PATCH /users/7 HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\n\r\n{\"name\":\"alice\",\"isAdmin\":true,\"role\":\"admin\"}"
+    },
+    {
+      "name": "JSON field under a parent that is not an object is rejected",
+      "input": "PATCH /users/7 HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\n\r\n{\"user\":\"alice\"}",
+      "variables": [{ "id": "role", "kind": "jsonField", "key": "user.role", "value": "admin" }],
+      "error": true
+    },
+    {
+      "name": "JSON field is rejected for a body that is not a JSON object",
+      "input": "POST /users HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\n\r\n[{\"name\":\"alice\"}]",
+      "variables": [{ "id": "role", "kind": "jsonField", "key": "role", "value": "admin" }],
+      "error": true
+    },
+    {
+      "name": "JSON field is rejected for a request without a body",
+      "input": "GET /users/7 HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      "variables": [{ "id": "role", "kind": "jsonField", "key": "role", "value": "admin" }],
+      "error": true
+    },
+    {
+      "name": "JSON field is rejected for a malformed JSON body",
+      "input": "PATCH /users/7 HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\n\r\n{\"name\":",
+      "variables": [{ "id": "role", "kind": "jsonField", "key": "role", "value": "admin" }],
+      "error": true
+    },
+    {
+      "name": "JSON fields on overlapping paths conflict",
+      "input": "PATCH /users/7 HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\n\r\n{\"user\":{\"role\":\"viewer\"}}",
+      "variables": [
+        { "id": "user", "kind": "jsonField", "key": "user", "value": "{\"role\":\"editor\"}" },
+        { "id": "role", "kind": "jsonField", "key": "user.role", "value": "admin" }
+      ],
+      "error": true
+    },
+    {
+      "name": "request with LF line endings keeps LF line endings",
+      "input": "GET /orders HTTP/1.1\nHost: api.example.com\n\n",
+      "variables": [{ "id": "api-key", "kind": "header", "key": "X-Api-Key", "value": "k-2b7e1516" }],
+      "expected": "GET /orders HTTP/1.1\nHost: api.example.com\nX-Api-Key: k-2b7e1516\n\n"
+    }
+  ]
+}
